@@ -9,7 +9,7 @@ class FittingCategoryController extends Controller
 {
     public function index()
     {
-        $fitting_cats = FittingCategory::select('id', 'name')->get();
+        $fitting_cats = FittingCategory::select('id', 'name')->orderBy('id')->get();
         return response()->json($fitting_cats);
     }
 }

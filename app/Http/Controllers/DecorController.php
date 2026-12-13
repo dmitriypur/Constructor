@@ -9,7 +9,7 @@ class DecorController extends Controller
 {
     public function index()
     {
-        $decors = Decor::visible()->select('id', 'title', 'decor_category_id', 'sides_id', 'price', 'photo', 'img')->get();
+        $decors = Decor::visible()->select('id', 'title', 'decor_category_id', 'sides_id', 'price', 'photo', 'img')->orderBy('id')->get();
 
         foreach ($decors as $item){
             if($item->sides_id == 1){

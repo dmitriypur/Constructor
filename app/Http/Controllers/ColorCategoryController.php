@@ -9,7 +9,7 @@ class ColorCategoryController extends Controller
 {
     public function index()
     {
-        $cat = ColorCategory::withVisibleColors()->select('id', 'name', 'sides_id', 'coating_id')->get();
+        $cat = ColorCategory::withVisibleColors()->select('id', 'name', 'sides_id', 'coating_id')->orderBy('id')->get();
         foreach ($cat as $item){
             if($item->sides_id == 1){
                 $item->side = 'outer';

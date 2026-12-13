@@ -10,6 +10,11 @@ return new class extends Migration
 
     public function up(): void
     {
+        // The PostgreSQL demo owns these columns in its initial catalog migration.
+        if (Schema::getConnection()->getDriverName() === 'pgsql') {
+            return;
+        }
+
         foreach (self::TABLES as $table) {
             if (! Schema::hasColumn($table, 'visible')) {
                 Schema::table($table, fn (Blueprint $schema) => $schema->boolean('visible')->default(true));
@@ -19,6 +24,11 @@ return new class extends Migration
 
     public function down(): void
     {
+        // The PostgreSQL demo owns these columns in its initial catalog migration.
+        if (Schema::getConnection()->getDriverName() === 'pgsql') {
+            return;
+        }
+
         foreach (self::TABLES as $table) {
             if (Schema::hasColumn($table, 'visible')) {
                 Schema::table($table, fn (Blueprint $schema) => $schema->dropColumn('visible'));

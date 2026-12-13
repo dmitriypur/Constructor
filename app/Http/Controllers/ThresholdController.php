@@ -9,7 +9,7 @@ class ThresholdController extends Controller
 {
     public function index()
     {
-        $threshold = Threshold::visible()->select('id', 'title', 'desc', 'type_id', 'price', 'photo', 'img')->get();
+        $threshold = Threshold::visible()->select('id', 'title', 'desc', 'type_id', 'price', 'photo', 'img')->orderBy('id')->get();
         foreach ($threshold as $item){
             $item->name = 'threshold';
         }

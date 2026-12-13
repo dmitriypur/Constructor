@@ -11,14 +11,13 @@
 
 Для сервера используйте отдельную сборку Laravel 12 без MoonShine. Обычный `composer.json` в корне сохраняет старую админку на Laravel 9 только для локального редактирования каталога. Не публикуйте рабочую папку. Для демо зависимости зафиксированы в `composer.demo.json` и `composer.demo.lock`.
 
-1. На машине с исходниками установите пакеты командой `npm ci` и запустите `sh scripts/package-demo.sh`. Архив `output/constructor-demo.tar.gz` содержит готовую сборку Vite, каталог и фото. При последующем изменении каталога обновите SQL перед сборкой.
-2. Распакуйте в новый каталог на сервере. Нужны PHP 8.2+ с GD и PDO MySQL, Composer и пустая база MySQL. Создайте `.env` из `.env.example`, задайте HTTPS-адрес, параметры БД и `APP_ENV=production`. Оставьте отладку отключённой. Корень сайта должен указывать на `public/`. Дайте PHP доступ на запись в `storage` и `bootstrap/cache`.
-3. Для первой установки выполните команды ниже. Импортируйте SQL только в пустую базу. При обновлении сохраните ключ приложения и существующие данные.
+1. На машине с исходниками установите пакеты командой `npm ci` и запустите `sh scripts/package-demo.sh`. Архив `output/constructor-demo.tar.gz` содержит готовую сборку Vite, каталог и фото. После изменений в локальной MySQL перед сборкой выполните `php scripts/export-demo-catalog.php`. Команда обновит снимок `database/demo/catalog.json` для новой установки.
+2. Распакуйте в новый каталог на сервере. Нужны PHP 8.2+ с GD и PDO PostgreSQL (pdo_pgsql), Composer и отдельная пустая база PostgreSQL с правом создавать таблицы. Создайте `.env` из `.env.example`, задайте HTTPS-адрес, параметры БД и `APP_ENV=production`. Оставьте отладку отключённой. Корень сайта должен указывать на `public/`. Дайте PHP доступ на запись в `storage` и `bootstrap/cache`.
+3. Для первой установки выполните команды ниже. В архиве заданы `DB_CONNECTION=pgsql` и `DB_PORT=5432`. Укажите `DB_HOST`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` и при необходимости `DB_SSLMODE` согласно требованиям хостинга. Миграция создаст таблицы, загрузит каталог и настроит счётчики ID. При обновлении сохраните ключ приложения и существующие данные. Повторный запуск миграций не синхронизирует каталог с MySQL.
 
 ```sh
 composer install --no-dev --optimize-autoloader
 php artisan key:generate
-mysql --default-character-set=utf8mb4 -h DB_HOST -P DB_PORT -u DB_USER -p DB_NAME < database/catalog/catalog.sql
 php artisan migrate --force
 php artisan storage:link
 php artisan config:cache
