@@ -7,6 +7,31 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## Публичное демо
+
+Для сервера используйте отдельную сборку Laravel 12 без MoonShine. Обычный `composer.json` в корне сохраняет старую админку на Laravel 9 только для локального редактирования каталога. Не публикуйте рабочую папку. Для демо зависимости зафиксированы в `composer.demo.json` и `composer.demo.lock`.
+
+1. На машине с исходниками установите пакеты командой `npm ci` и запустите `sh scripts/package-demo.sh`. Архив `output/constructor-demo.tar.gz` содержит готовую сборку Vite, каталог и фото. При последующем изменении каталога обновите SQL перед сборкой.
+2. Распакуйте в новый каталог на сервере. Нужны PHP 8.2+ с GD и PDO MySQL, Composer и пустая база MySQL. Создайте `.env` из `.env.example`, задайте HTTPS-адрес, параметры БД и `APP_ENV=production`. Оставьте отладку отключённой. Корень сайта должен указывать на `public/`. Дайте PHP доступ на запись в `storage` и `bootstrap/cache`.
+3. Для первой установки выполните команды ниже. Импортируйте SQL только в пустую базу. При обновлении сохраните ключ приложения и существующие данные.
+
+```sh
+composer install --no-dev --optimize-autoloader
+php artisan key:generate
+mysql --default-character-set=utf8mb4 -h DB_HOST -P DB_PORT -u DB_USER -p DB_NAME < database/catalog/catalog.sql
+php artisan migrate --force
+php artisan storage:link
+php artisan config:cache
+```
+
+4. Включите cron от пользователя сайта, заменив пути на серверные.
+
+```cron
+* * * * * cd /path/to/demo && /path/to/php artisan schedule:run
+```
+
+Команда `constructor:prune-images` запускается каждый час и удаляет пары PNG старше 48 часов. После удаления старые ссылки перестанут работать. Проверить расписание можно командой `php artisan schedule:list`.
+
 ## Локальный запуск конструктора
 
 Снимок `database/catalog/catalog.sql` содержит схему и данные 12 таблиц каталога. Для локальной проверки создайте отдельную пустую базу MySQL с кодировкой `utf8mb4`. В `.env`, созданном из `.env.example`, укажите параметры подключения и URL приложения. Снимок каталога импортируется отдельно от миграций Laravel и MoonShine.

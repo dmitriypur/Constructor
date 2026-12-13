@@ -64,12 +64,12 @@
 
 <script>
 import Sidebar from "./components/Sidebar.vue";
-import AppCoating from "./components/AppCoating";
-import AppColor from "./components/AppColor";
-import AppDecor from "./components/AppDecor";
-import AppThreshold from "./components/AppThreshold";
-import AppFittings from "./components/AppFittings";
-import AppFinish from "./components/AppFinish";
+import AppCoating from "./components/AppCoating.vue";
+import AppColor from "./components/AppColor.vue";
+import AppDecor from "./components/AppDecor.vue";
+import AppThreshold from "./components/AppThreshold.vue";
+import AppFittings from "./components/AppFittings.vue";
+import AppFinish from "./components/AppFinish.vue";
 import ConfigurationPage from './components/ConfigurationPage.vue';
 import debounce from 'lodash/debounce';
 import axios from 'axios';
