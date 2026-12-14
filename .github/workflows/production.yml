@@ -1,0 +1,127 @@
+name: Door Constructor production
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: door-constructor-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: door_constructor_test
+          POSTGRES_PASSWORD: ci_only
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pgsql, pdo_pgsql, redis, intl, bcmath, zip, gd, sqlite3, pdo_sqlite
+          tools: composer:v2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Build frontend and test editor
+        run: |
+          set -euo pipefail
+          composer install --prefer-dist --no-interaction
+          npm ci
+          npm run production
+          test -s public/build/manifest.json
+          export APP_KEY="base64:$(openssl rand -base64 32)"
+          vendor/bin/phpunit
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pgsql, pdo_pgsql, redis, intl, bcmath, zip, gd, sqlite3, pdo_sqlite
+          tools: composer:v2
+      - name: Verify and package Laravel 12
+        run: |
+          set -euo pipefail
+          export APP_KEY="base64:$(openssl rand -base64 32)"
+          export DB_CONNECTION=pgsql DB_DATABASE=door_constructor_test DB_HOST=127.0.0.1 DB_USERNAME=postgres DB_PASSWORD=ci_only
+          export CACHE_DRIVER=redis SESSION_DRIVER=redis REDIS_PREFIX=doors:
+          bash scripts/stage-production.sh "$RUNNER_TEMP/package"
+          cd "$RUNNER_TEMP/package"
+          composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+          php artisan config:cache
+          php artisan route:cache
+          php artisan migrate --force
+          php artisan migrate --force
+          php -r '
+            require "vendor/autoload.php";
+            $app = require "bootstrap/app.php";
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            foreach (json_decode(file_get_contents("database/demo/catalog.json"), true) as $table => $rows) {
+                if (Illuminate\Support\Facades\DB::table($table)->count() !== count($rows)) exit(1);
+            }
+            if (!cache()->put("check", "pass", 30) || cache()->get("check") !== "pass") exit(1);'
+          php artisan config:clear
+          php artisan route:clear
+          unset APP_KEY
+          test -f vendor/autoload.php
+          test ! -e .env
+          test ! -e public/hot
+          test ! -e database/database.sqlite
+          printf '%s\n' "$GITHUB_SHA" > REVISION
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --exclude='./tests' --exclude='./storage' --exclude='./bootstrap/cache/*.php' --exclude='./node_modules' -cf - . | gzip -n > "$RUNNER_TEMP/release.tar.gz"
+          cd "$RUNNER_TEMP"
+          sha256sum release.tar.gz > release.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # actions/upload-artifact@v4
+        with:
+          name: release
+          retention-days: 1
+          path: |
+            ${{ runner.temp }}/release.tar.gz
+            ${{ runner.temp }}/release.sha256
+  transfer:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # actions/download-artifact@v4
+        with:
+          name: release
+      - name: Transfer verified bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          PORT: ${{ secrets.DEPLOY_PORT }}
+          USERNAME: ${{ secrets.DEPLOY_USER }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          PIN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          set -euo pipefail
+          : "${HOST:?Missing DEPLOY_HOST}" "${PORT:?Missing DEPLOY_PORT}" "${USERNAME:?Missing DEPLOY_USER}" "${KEY:?Missing DEPLOY_SSH_KEY}" "${PIN:?Missing DEPLOY_KNOWN_HOSTS}" "${APP_URL:?Missing APP_URL}"
+          APP_URL=${APP_URL%/}
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf -- "$dir"' EXIT
+          printf '%s\n' "$KEY" > "$dir/key"
+          printf '%s\n' "$PIN" > "$dir/known_hosts"
+          unset KEY PIN
+          sha256sum -c release.sha256
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          tar cf - release.tar.gz release.sha256 | ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" -i "$dir/key" -p "$PORT" "$USERNAME@$HOST" "receive $GITHUB_SHA"
+          test "$(curl -fsS --retry 3 "$APP_URL/release-sha")" = "$GITHUB_SHA"
+          for path in / /up /api/types /storage/pixel.png; do
+            curl -fsS --retry 3 -o /dev/null "$APP_URL$path"
+          done
