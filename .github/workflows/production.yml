@@ -30,14 +30,14 @@ jobs:
           persist-credentials: false
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: '8.2'
           extensions: pgsql, pdo_pgsql, redis, intl, bcmath, zip, gd, sqlite3, pdo_sqlite
           tools: composer:v2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
-      - name: Build, test and package
+      - name: Build frontend and test editor
         run: |
           set -euo pipefail
           composer install --prefer-dist --no-interaction
@@ -46,6 +46,15 @@ jobs:
           test -s public/build/manifest.json
           export APP_KEY="base64:$(openssl rand -base64 32)"
           vendor/bin/phpunit
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pgsql, pdo_pgsql, redis, intl, bcmath, zip, gd, sqlite3, pdo_sqlite
+          tools: composer:v2
+      - name: Verify and package Laravel 12
+        run: |
+          set -euo pipefail
+          export APP_KEY="base64:$(openssl rand -base64 32)"
           export DB_CONNECTION=pgsql DB_DATABASE=door_constructor_test DB_HOST=127.0.0.1 DB_USERNAME=postgres DB_PASSWORD=ci_only
           export CACHE_DRIVER=redis SESSION_DRIVER=redis REDIS_PREFIX=doors:
           bash scripts/stage-production.sh "$RUNNER_TEMP/package"
