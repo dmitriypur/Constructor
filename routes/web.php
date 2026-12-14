@@ -16,3 +16,4 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [SpaController::class, 'index'])->name('constructor.index');
 Route::get('/configuration', fn () => redirect()->route('constructor.index'))->name('constructor.configuration');
+Route::get('/up', fn () => response('OK'));
